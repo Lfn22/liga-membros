@@ -1,0 +1,83 @@
+<style>
+#membros .mb-cx{position:relative}
+#membros .mb-trilho{display:flex;gap:20px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain;border-radius:16px}
+#membros .mb-trilho::-webkit-scrollbar{display:none}
+#membros .mb-trilho:focus-visible{outline:2px solid var(--blue-3);outline-offset:4px}
+#membros .mb-card{flex:0 0 calc((100% - 40px)/3);scroll-snap-align:start;aspect-ratio:4/5;border-radius:16px;overflow:hidden;background:var(--panel);border:1px solid var(--line)}
+#membros .mb-card img{width:100%;height:100%;object-fit:cover;display:block}
+#membros .mb-nav{display:flex;justify-content:center;gap:12px;margin-top:28px}
+#membros .mb-nav button{width:46px;height:46px;border-radius:50%;border:1px solid var(--line-2);background:var(--panel);color:var(--text);cursor:pointer;display:grid;place-items:center;padding:0}
+#membros .mb-nav button:hover{background:var(--panel-2);border-color:var(--blue-3)}
+#membros .mb-nav button:focus-visible{outline:2px solid var(--blue-3);outline-offset:3px}
+#membros .mb-nav svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:900px){#membros .mb-card{flex-basis:calc((100% - 20px)/2)}}
+@media(max-width:640px){#membros .mb-trilho{gap:12px;margin:0 -20px;padding:0 20px;scroll-padding:0 20px;border-radius:0}#membros .mb-card{flex-basis:calc(100% - 14px)}}
+</style>
+<section class="bloco alt" id="membros" hidden>
+  <div class="wrap">
+    <div class="head center">
+      <p class="kicker center">Membros da liga</p>
+      <h2 class="d">Quem j&aacute; <span class="bl">ocupa a cadeira.</span></h2>
+    </div>
+    <div class="mb-cx" role="region" aria-roledescription="carrossel" aria-label="Membros da liga">
+      <div class="mb-trilho" tabindex="0"></div>
+      <div class="mb-nav">
+        <button type="button" data-mb="-1" aria-label="Membro anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button type="button" data-mb="0" aria-label="Pausar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button>
+        <button type="button" data-mb="1" aria-label="Pr&oacute;ximo membro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+    </div>
+  </div>
+</section>
+<script>
+(function(){
+  var TEMPO=4500;
+  var sec=document.getElementById('membros');
+  if(!sec||!window.fetch)return;
+  var tr=sec.querySelector('.mb-trilho'),bt=sec.querySelector('[data-mb="0"]');
+  var n=0,parado=false,sobre=false,visivel=false,ate=0;
+  var menos=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function passo(){return tr.children[1].offsetLeft-tr.children[0].offsetLeft}
+  function ir(x,suave){
+    if(suave&&!menos){tr.scrollTo({left:x,behavior:'smooth'});return}
+    tr.style.scrollSnapType='none';tr.scrollTo({left:x,behavior:'instant'});tr.offsetWidth;tr.style.scrollSnapType='';
+  }
+  function centrar(){
+    var volta=passo()*n,x=tr.scrollLeft;
+    if(x<volta-2)ir(x+volta);else if(x>=volta*2-2)ir(x-volta);
+  }
+  function andar(d){centrar();var p=passo();ir((Math.round(tr.scrollLeft/p)+d)*p,true)}
+  function icone(){
+    bt.setAttribute('aria-label',parado?'Continuar':'Pausar');
+    bt.querySelector('path').setAttribute('d',parado?'M8 5l11 7-11 7z':'M9 5v14M15 5v14');
+  }
+  fetch('/membros/lista.json',{cache:'no-cache'}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(l){
+    n=l.length;if(!n)return;
+    var copias=n>1?3:1;
+    for(var c=0;c<copias;c++)l.forEach(function(m){
+      var d=document.createElement('div'),i=document.createElement('img');
+      d.className='mb-card';i.src='/membros/'+encodeURIComponent(m.foto);i.width=864;i.height=1080;
+      i.loading='lazy';i.decoding='async';i.draggable=false;
+      if(copias===1||c===1)i.alt=m.nome+', membro do Alian\u00e7a Club';else{i.alt='';d.setAttribute('aria-hidden','true')}
+      d.appendChild(i);tr.appendChild(d);
+    });
+    sec.hidden=false;
+    if(n<2){sec.querySelector('.mb-nav').style.display='none';return}
+    if(menos){parado=true}
+    icone();ir(passo()*n);
+    var fim;
+    tr.addEventListener('scroll',function(){clearTimeout(fim);fim=setTimeout(centrar,140)},{passive:true});
+    window.addEventListener('resize',function(){clearTimeout(fim);fim=setTimeout(function(){ir(Math.round(tr.scrollLeft/passo())*passo());centrar()},200)});
+    sec.querySelectorAll('[data-mb]').forEach(function(b){b.addEventListener('click',function(){
+      var d=+b.dataset.mb;
+      if(d){andar(d);ate=Date.now()+8000}else{parado=!parado;ate=0;icone()}
+    })});
+    tr.addEventListener('keydown',function(e){if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();andar(e.key==='ArrowRight'?1:-1);ate=Date.now()+8000}});
+    tr.addEventListener('pointerenter',function(e){if(e.pointerType==='mouse')sobre=true});
+    tr.addEventListener('pointerleave',function(){sobre=false});
+    tr.addEventListener('touchstart',function(){ate=Date.now()+8000},{passive:true});
+    if('IntersectionObserver' in window)new IntersectionObserver(function(e){visivel=e[0].isIntersecting},{threshold:.35}).observe(tr);else visivel=true;
+    setInterval(function(){if(!parado&&!sobre&&visivel&&!document.hidden&&Date.now()>ate)andar(1)},TEMPO);
+  }).catch(function(){});
+})();
+</script>
